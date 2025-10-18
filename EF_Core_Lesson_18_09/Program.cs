@@ -2,8 +2,14 @@
 using EF_Core_Lesson_18_09.Models;
 using Microsoft.Data.SqlClient;
 using Microsoft.Identity.Client;
+using System.Collections.Generic;
+using System.Data;
+using System.Diagnostics.Metrics;
+using System.Text.RegularExpressions;
 using static Dapper.SqlMapper;
+using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 using static Microsoft.EntityFrameworkCore.DbLoggerCategory.Database;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace EF_Core_Lesson_18_09
 {
@@ -15,6 +21,89 @@ namespace EF_Core_Lesson_18_09
 
             using var connection = new SqlConnection(connectionString);
             connection.Open();
+
+
+            // 1. Підвищит ціну продукту який має найменшу кількість продажів (Storage Procedure)
+
+            /*
+            CREATE OR ALTER PROCEDURE Products_IncreasePrice_ForLeastSold
+            AS
+            BEGIN
+            DECLARE @ProductId INT;
+
+            SELECT TOP(1) @ProductId = p.Id
+            FROM Products p
+            JOIN OrderProducts op ON op.ProductId = p.Id
+            GROUP BY p.Id
+            ORDER BY SUM(op.Quantity) ASC, p.Id ASC;
+
+            IF @ProductId IS NULL RETURN;
+
+            UPDATE dbo.Products
+            SET Price = Price * 10
+            WHERE Id = @ProductId;
+            END
+            */
+
+            // до
+            var before = connection.Query("SELECT Id, Name, Price FROM Products ORDER BY Id").ToList();
+            Console.WriteLine("До выполнения:");
+            foreach (var p in before)
+            {
+                Console.WriteLine($"{p.Id}. {p.Name} — {p.Price}");
+            }
+
+            // вызов процедуры
+            connection.Execute("Products_IncreasePrice_ForLeastSold", commandType: CommandType.StoredProcedure);
+
+            // после
+            var after = connection.Query("SELECT Id, Name, Price FROM Products ORDER BY Id").ToList();
+            Console.WriteLine("\nПосле выполнения:");
+            foreach (var p in after)
+            {
+                Console.WriteLine($"{p.Id}. {p.Name} — {p.Price}");
+            }
+
+
+            //2. Тригери на видалення об'єктів таблиць: видалені об'єкти переносяться в таблицю видалених о б'єктів
+
+            /*
+            CREATE OR ALTER TRIGGER Products_AfterDelete
+            ON Products
+            AFTER DELETE
+            AS
+            BEGIN
+      
+              INSERT INTO ProductDeleted (Id, Name, DateDelete)
+              SELECT d.Id, d.Name, SYSDATETIME()
+              FROM deleted AS d;
+              END
+              
+            GO
+
+            DELETE
+            FROM Products
+            WHERE Id = 7
+            */
+
+            /*
+            CREATE OR ALTER TRIGGER OrderProducts_AfterDelete
+            ON OrderProducts
+            AFTER DELETE
+            AS
+            BEGIN
+
+                INSERT INTO OrderProductDeleted(OrderId, ProductId, Quantity, DateDelete)
+                SELECT d.OrderId, d.ProductId, d.Quantity, SYSDATETIME()
+                FROM deleted AS d;
+                END
+                
+                GO
+
+            DELETE
+            FROM Products
+            WHERE Id = 9
+            */
 
             /////////////////////////////////////Part 1/////////////////////////////////////////////
 
